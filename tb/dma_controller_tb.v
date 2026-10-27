@@ -1,34 +1,19 @@
-
 `timescale 1ns/1ps
 
 module dma_controller_tb;
 
-    reg clk;
-    reg reset;
-    reg start;
-
-    reg [7:0] src_addr;
-    reg [7:0] dst_addr;
-    reg [7:0] transfer_count;
-
+    reg clk, reset, start;
+    reg [7:0] src_addr, dst_addr, transfer_count;
     reg [31:0] rd_data;
-    reg rd_ready;
-    reg wr_ready;
+    reg rd_ready, wr_ready;
 
-    wire busy;
-    wire done;
-    wire error;
-
-    wire rd_req;
-    wire [7:0] rd_addr;
-
-    wire wr_req;
-    wire [7:0] wr_addr;
+    wire busy, done, error;
+    wire rd_req, wr_req;
+    wire [7:0] rd_addr, wr_addr;
     wire [31:0] wr_data;
 
     reg [31:0] memory [0:255];
-    integer i;
-    integer transfers;
+    integer i, transfers, write_wait;
 
     dma_controller dut (
         .clk(clk),
@@ -50,29 +35,39 @@ module dma_controller_tb;
         .wr_ready(wr_ready)
     );
 
+    // 10 ns clock period
     always #5 clk = ~clk;
 
-    // Simple memory response model
+    // Memory model: immediate reads, delayed writes
     always @(negedge clk) begin
         if (reset) begin
             rd_ready = 0;
             wr_ready = 0;
             rd_data = 0;
+            write_wait = 0;
         end else begin
             rd_ready = rd_req;
-            wr_ready = wr_req;
 
             if (rd_req)
                 rd_data = memory[rd_addr];
+
+            if (!wr_req) begin
+                wr_ready = 0;
+                write_wait = 0;
+            end else if (write_wait < 2) begin
+                wr_ready = 0;
+                write_wait = write_wait + 1;
+            end else begin
+                wr_ready = 1;
+            end
         end
     end
 
-    // Record completed writes
+    // Record accepted writes
     always @(posedge clk) begin
         if (!reset && wr_req && wr_ready) begin
             memory[wr_addr] <= wr_data;
             transfers <= transfers + 1;
-
             $display("WRITE: address=%0d data=%h",
                      wr_addr, wr_data);
         end
@@ -85,15 +80,14 @@ module dma_controller_tb;
         clk = 0;
         reset = 1;
         start = 0;
-
         src_addr = 8'd10;
         dst_addr = 8'd100;
         transfer_count = 8'd3;
-
         rd_data = 0;
         rd_ready = 0;
         wr_ready = 0;
         transfers = 0;
+        write_wait = 0;
 
         for (i = 0; i < 256; i = i + 1)
             memory[i] = 32'h0;
@@ -123,6 +117,9 @@ module dma_controller_tb;
             $display("PASS: All three DMA transfers verified.");
         end else begin
             $display("FAIL: DMA transfer verification failed.");
+            $display("memory[100]=%h", memory[100]);
+            $display("memory[101]=%h", memory[101]);
+            $display("memory[102]=%h", memory[102]);
         end
 
         $finish;
@@ -135,4 +132,3 @@ module dma_controller_tb;
     end
 
 endmodule
-
