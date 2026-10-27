@@ -122,7 +122,25 @@ module dma_controller_tb;
             $display("memory[102]=%h", memory[102]);
         end
 
-        $finish;
+        // Test invalid transfer count: zero
+        @(negedge clk);
+        transfer_count = 8'd0;
+        start = 1;
+
+        @(negedge clk);
+        start = 0;
+
+        // Wait for the error pulse
+        wait (error == 1'b1);
+        #1;
+
+        if (transfers == 3) begin
+            $display("PASS: Zero transfer count rejected.");
+        end else begin
+            $display("FAIL: Unexpected write during zero-count test.");
+        end
+
+        $finish; 
     end
 
     initial begin
