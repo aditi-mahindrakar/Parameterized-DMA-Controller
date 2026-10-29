@@ -3,23 +3,52 @@
 
 module dma_controller_tb;
 
-    reg clk, reset, start;
-    reg [7:0] src_addr, dst_addr, transfer_count;
-    reg [31:0] rd_data;
-    reg rd_ready, wr_ready;
+    // --------------------------------------------------
+    // 1. DUT input signals
+    // --------------------------------------------------
+    reg clk;
+    reg reset;
+    reg start;
 
-    wire busy, done, error;
-    wire rd_req, wr_req;
-    wire [7:0] rd_addr, wr_addr;
+    reg [7:0] src_addr;
+    reg [7:0] dst_addr;
+    reg [7:0] transfer_count;
+
+    reg [31:0] rd_data;
+    reg rd_ready;
+    reg wr_ready;
+
+    // --------------------------------------------------
+    // 2. DUT output signals
+    // --------------------------------------------------
+    wire busy;
+    wire done;
+    wire error;
+
+    wire rd_req;
+    wire [7:0] rd_addr;
+
+    wire wr_req;
+    wire [7:0] wr_addr;
     wire [31:0] wr_data;
 
+    // --------------------------------------------------
+    // 3. Testbench memory and counters
+    // --------------------------------------------------
     reg [31:0] memory [0:255];
 
     integer i;
     integer transfers;
     integer write_wait;
 
-    // Device under test (DUT)
+    // Protocol checker registers
+    reg write_stalled;
+    reg [7:0] stalled_addr;
+    reg [31:0] stalled_data;
+
+    // --------------------------------------------------
+    // 4. Instantiate the DMA controller
+    // --------------------------------------------------
     dma_controller dut (
         .clk(clk),
         .reset(reset),
@@ -27,32 +56,40 @@ module dma_controller_tb;
         .src_addr(src_addr),
         .dst_addr(dst_addr),
         .transfer_count(transfer_count),
+
         .busy(busy),
         .done(done),
         .error(error),
+
         .rd_req(rd_req),
         .rd_addr(rd_addr),
         .rd_data(rd_data),
         .rd_ready(rd_ready),
+
         .wr_req(wr_req),
         .wr_addr(wr_addr),
         .wr_data(wr_data),
         .wr_ready(wr_ready)
     );
 
-    // Generate a clock with a 10 ns period
+    // --------------------------------------------------
+    // 5. Generate a 10 ns clock
+    // --------------------------------------------------
     always #5 clk = ~clk;
 
-    // Memory response model
-    // Reads respond immediately; writes respond after two
-    // falling clock edges.
+    // --------------------------------------------------
+    // 6. Memory response model
+    // Read responds when requested.
+    // Write response is deliberately delayed.
+    // --------------------------------------------------
     always @(negedge clk) begin
         if (reset) begin
-            rd_ready  = 1'b0;
-            wr_ready  = 1'b0;
-            rd_data   = 32'd0;
+            rd_ready = 1'b0;
+            wr_ready = 1'b0;
+            rd_data = 32'd0;
             write_wait = 0;
         end else begin
+
             // Read response
             rd_ready = rd_req;
 
@@ -60,19 +97,24 @@ module dma_controller_tb;
                 rd_data = memory[rd_addr];
 
             // Delayed write response
-            if (!wr_req) begin
-                wr_ready   = 1'b0;
-                write_wait = 0;
-            end else if (write_wait < 2) begin
-                wr_ready   = 1'b0;
-                write_wait = write_wait + 1;
+            if (wr_req) begin
+                if (write_wait < 2) begin
+                    wr_ready = 1'b0;
+                    write_wait = write_wait + 1;
+                end else begin
+                    wr_ready = 1'b1;
+                    write_wait = 0;
+                end
             end else begin
-                wr_ready = 1'b1;
+                wr_ready = 1'b0;
+                write_wait = 0;
             end
         end
     end
 
-    // Record successful writes
+    // --------------------------------------------------
+    // 7. Record completed writes
+    // --------------------------------------------------
     always @(posedge clk) begin
         if (reset) begin
             transfers <= 0;
@@ -80,16 +122,59 @@ module dma_controller_tb;
             memory[wr_addr] <= wr_data;
             transfers <= transfers + 1;
 
-            $display("WRITE: address=%0d data=%h",
-                     wr_addr, wr_data);
+            $display(
+                "WRITE: address=%0d data=%h",
+                wr_addr, wr_data
+            );
         end
     end
 
-    // Main test sequence
+    // --------------------------------------------------
+    // 8. Protocol checker
+    // Address and data must remain stable while stalled.
+    // --------------------------------------------------
+    initial begin
+        write_stalled = 1'b0;
+        stalled_addr = 8'd0;
+        stalled_data = 32'd0;
+    end
+
+    always @(posedge clk) begin
+        if (reset) begin
+            write_stalled <= 1'b0;
+        end else begin
+
+            // Check the previous cycle's stalled request
+            if (write_stalled) begin
+                if (!wr_req ||
+                    wr_addr !== stalled_addr ||
+                    wr_data !== stalled_data) begin
+
+                    $display(
+                        "FAIL: Write request/address/data changed during stall."
+                    );
+                    $finish;
+                end
+            end
+
+            // Remember whether this cycle is stalled
+            write_stalled <= wr_req && !wr_ready;
+
+            if (wr_req && !wr_ready) begin
+                stalled_addr <= wr_addr;
+                stalled_data <= wr_data;
+            end
+        end
+    end
+
+    // --------------------------------------------------
+    // 9. Main test sequence
+    // --------------------------------------------------
     initial begin
         $dumpfile("sim/dma_controller.vcd");
         $dumpvars(0, dma_controller_tb);
 
+        // Initialize signals
         clk = 1'b0;
         reset = 1'b1;
         start = 1'b0;
@@ -101,14 +186,15 @@ module dma_controller_tb;
         rd_data = 32'd0;
         rd_ready = 1'b0;
         wr_ready = 1'b0;
+
         transfers = 0;
         write_wait = 0;
 
-        // Initialize all memory locations
+        // Initialize memory
         for (i = 0; i < 256; i = i + 1)
-            memory[i] = 32'h0;
+            memory[i] = 32'h0000_0000;
 
-        // Source data for the three-word transfer
+        // Test data for three-word transfer
         memory[10] = 32'hA1A1_0001;
         memory[11] = 32'hB2B2_0002;
         memory[12] = 32'hC3C3_0003;
@@ -117,7 +203,9 @@ module dma_controller_tb;
         repeat (2) @(negedge clk);
         reset = 1'b0;
 
-        // TEST 1: Transfer three words
+        // ==============================================
+        // TEST 1: Three-word DMA transfer
+        // ==============================================
         @(negedge clk);
         start = 1'b1;
 
@@ -131,13 +219,24 @@ module dma_controller_tb;
             memory[100] == 32'hA1A1_0001 &&
             memory[101] == 32'hB2B2_0002 &&
             memory[102] == 32'hC3C3_0003) begin
-            $display("PASS: Three-word DMA transfer verified.");
+
+            $display(
+                "PASS: Three-word DMA transfer verified."
+            );
         end else begin
-            $display("FAIL: Three-word DMA transfer failed.");
-            $display("Transfers=%0d", transfers);
+            $display(
+                "FAIL: Three-word DMA transfer failed."
+            );
+
+            $display(
+                "Transfers=%0d, M100=%h, M101=%h, M102=%h",
+                transfers, memory[100], memory[101], memory[102]
+            );
         end
 
-        // TEST 2: Reject a zero transfer count
+        // ==============================================
+        // TEST 2: Zero transfer count must be rejected
+        // ==============================================
         @(negedge clk);
         transfer_count = 8'd0;
         start = 1'b1;
@@ -150,17 +249,26 @@ module dma_controller_tb;
         #1;
 
         if (transfers == 3) begin
-            $display("PASS: Zero transfer count rejected.");
+            $display(
+                "PASS: Zero transfer count rejected."
+            );
         end else begin
-            $display("FAIL: Unexpected write during zero-count test.");
+            $display(
+                "FAIL: Unexpected write during zero-count test."
+            );
         end
 
-        // TEST 3: Transfer exactly one word
+        // ==============================================
+        // TEST 3: Single-word DMA transfer
+        // ==============================================
         @(negedge clk);
         src_addr = 8'd20;
         dst_addr = 8'd120;
         transfer_count = 8'd1;
+
+        // Initialize source data
         memory[20] = 32'hDEAD_BEEF;
+
         start = 1'b1;
 
         @(negedge clk);
@@ -171,18 +279,28 @@ module dma_controller_tb;
 
         if (transfers == 4 &&
             memory[120] == 32'hDEAD_BEEF) begin
-            $display("PASS: Single-word DMA transfer verified.");
+
+            $display(
+                "PASS: Single-word DMA transfer verified."
+            );
         end else begin
-            $display("FAIL: Single-word DMA transfer failed.");
-            $display("Transfers=%0d, memory[120]=%h",
-                     transfers, memory[120]);
+            $display(
+                "FAIL: Single-word DMA transfer failed."
+            );
+
+            $display(
+                "Transfers=%0d, memory[120]=%h",
+                transfers, memory[120]
+            );
         end
 
         $display("All requested tests completed.");
         $finish;
     end
 
-    // Independent timeout watchdog
+    // --------------------------------------------------
+    // 10. Independent simulation timeout
+    // --------------------------------------------------
     initial begin
         #2000;
         $display("FAIL: Simulation timeout.");
