@@ -1,4 +1,5 @@
 
+
 `timescale 1ns/1ps
 
 module dma_controller_tb;
@@ -42,10 +43,14 @@ module dma_controller_tb;
     integer write_wait;
     integer read_wait;
 
-    // Protocol checker registers
+    // Write protocol checker registers
     reg write_stalled;
     reg [7:0] stalled_addr;
     reg [31:0] stalled_data;
+
+    // Read protocol checker registers
+    reg read_stalled;
+    reg [7:0] stalled_read_addr;
 
     // --------------------------------------------------
     // 4. Instantiate the DMA controller
@@ -80,8 +85,8 @@ module dma_controller_tb;
 
     // --------------------------------------------------
     // 6. Memory response model
-    // Read response is delayed by 3 clock cycles.
-    // Write response is also deliberately delayed.
+    // Read response delayed by 3 clock cycles.
+    // Write response delayed by 2 clock cycles.
     // --------------------------------------------------
     always @(negedge clk) begin
         if (reset) begin
@@ -141,21 +146,26 @@ module dma_controller_tb;
     end
 
     // --------------------------------------------------
-    // 8. Protocol checker
-    // Address and data must remain stable while stalled.
+    // 8. Initialize protocol checker registers
     // --------------------------------------------------
     initial begin
         write_stalled = 1'b0;
         stalled_addr = 8'd0;
         stalled_data = 32'd0;
+
+        read_stalled = 1'b0;
+        stalled_read_addr = 8'd0;
     end
 
+    // --------------------------------------------------
+    // 9. Write-side protocol checker
+    // Address and data must remain stable during stalls.
+    // --------------------------------------------------
     always @(posedge clk) begin
         if (reset) begin
             write_stalled <= 1'b0;
         end else begin
 
-            // Check the previous cycle's stalled request
             if (write_stalled) begin
                 if (!wr_req ||
                     wr_addr !== stalled_addr ||
@@ -168,7 +178,6 @@ module dma_controller_tb;
                 end
             end
 
-            // Remember whether this cycle is stalled
             write_stalled <= wr_req && !wr_ready;
 
             if (wr_req && !wr_ready) begin
@@ -179,7 +188,35 @@ module dma_controller_tb;
     end
 
     // --------------------------------------------------
-    // 9. Main test sequence
+    // 10. Read-side protocol checker
+    // Request and address must remain stable during stalls.
+    // --------------------------------------------------
+    always @(posedge clk) begin
+        if (reset) begin
+            read_stalled <= 1'b0;
+        end else begin
+
+            if (read_stalled) begin
+                if (!rd_req ||
+                    rd_addr !== stalled_read_addr) begin
+
+                    $display(
+                        "FAIL: Read request/address changed during stall."
+                    );
+                    $finish;
+                end
+            end
+
+            read_stalled <= rd_req && !rd_ready;
+
+            if (rd_req && !rd_ready) begin
+                stalled_read_addr <= rd_addr;
+            end
+        end
+    end
+
+    // --------------------------------------------------
+    // 11. Main test sequence
     // --------------------------------------------------
     initial begin
         $dumpfile("sim/dma_controller.vcd");
@@ -248,7 +285,7 @@ module dma_controller_tb;
         end
 
         // ==============================================
-        // TEST 2: Zero transfer count must be rejected
+        // TEST 2: Zero transfer count rejection
         // ==============================================
         @(negedge clk);
         transfer_count = 8'd0;
@@ -257,7 +294,6 @@ module dma_controller_tb;
         @(negedge clk);
         start = 1'b0;
 
-        // Wait for the error pulse
         wait(error == 1'b1);
         #1;
 
@@ -266,7 +302,6 @@ module dma_controller_tb;
                 "PASS: Zero transfer count rejected."
             );
         end else begin
-
             $display(
                 "FAIL: Unexpected write during zero-count test."
             );
@@ -280,7 +315,6 @@ module dma_controller_tb;
         dst_addr = 8'd120;
         transfer_count = 8'd1;
 
-        // Initialize source data
         memory[20] = 32'hDEAD_BEEF;
 
         start = 1'b1;
@@ -321,14 +355,11 @@ module dma_controller_tb;
         @(negedge clk);
         start = 1'b0;
 
-        // Wait until DMA enters READ state
         wait(rd_req == 1'b1);
 
-        // Assert reset during active transfer
         @(negedge clk);
         reset = 1'b1;
 
-        // Allow reset to take effect at the rising edge
         @(posedge clk);
         #1;
 
@@ -345,7 +376,6 @@ module dma_controller_tb;
             );
         end
 
-        // Deassert reset
         @(negedge clk);
         reset = 1'b0;
 
@@ -354,7 +384,7 @@ module dma_controller_tb;
     end
 
     // --------------------------------------------------
-    // 10. Independent simulation timeout
+    // 12. Independent simulation timeout
     // --------------------------------------------------
     initial begin
         #2000;
