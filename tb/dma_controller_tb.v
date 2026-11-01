@@ -40,6 +40,7 @@ module dma_controller_tb;
     integer i;
     integer transfers;
     integer write_wait;
+    integer read_wait;
 
     // Protocol checker registers
     reg write_stalled;
@@ -79,22 +80,32 @@ module dma_controller_tb;
 
     // --------------------------------------------------
     // 6. Memory response model
-    // Read responds when requested.
-    // Write response is deliberately delayed.
+    // Read response is delayed by 3 clock cycles.
+    // Write response is also deliberately delayed.
     // --------------------------------------------------
     always @(negedge clk) begin
         if (reset) begin
             rd_ready = 1'b0;
             wr_ready = 1'b0;
             rd_data = 32'd0;
+            read_wait = 0;
             write_wait = 0;
         end else begin
 
-            // Read response
-            rd_ready = rd_req;
-
-            if (rd_req)
-                rd_data = memory[rd_addr];
+            // Delayed read response
+            if (rd_req) begin
+                if (read_wait < 3) begin
+                    rd_ready = 1'b0;
+                    read_wait = read_wait + 1;
+                end else begin
+                    rd_ready = 1'b1;
+                    rd_data = memory[rd_addr];
+                    read_wait = 0;
+                end
+            end else begin
+                rd_ready = 1'b0;
+                read_wait = 0;
+            end
 
             // Delayed write response
             if (wr_req) begin
@@ -189,6 +200,7 @@ module dma_controller_tb;
 
         transfers = 0;
         write_wait = 0;
+        read_wait = 0;
 
         // Initialize memory
         for (i = 0; i < 256; i = i + 1)
@@ -224,6 +236,7 @@ module dma_controller_tb;
                 "PASS: Three-word DMA transfer verified."
             );
         end else begin
+
             $display(
                 "FAIL: Three-word DMA transfer failed."
             );
@@ -253,6 +266,7 @@ module dma_controller_tb;
                 "PASS: Zero transfer count rejected."
             );
         end else begin
+
             $display(
                 "FAIL: Unexpected write during zero-count test."
             );
@@ -284,6 +298,7 @@ module dma_controller_tb;
                 "PASS: Single-word DMA transfer verified."
             );
         end else begin
+
             $display(
                 "FAIL: Single-word DMA transfer failed."
             );
@@ -293,6 +308,46 @@ module dma_controller_tb;
                 transfers, memory[120]
             );
         end
+
+        // ==============================================
+        // TEST 4: Reset during active DMA transfer
+        // ==============================================
+        @(negedge clk);
+        src_addr = 8'd30;
+        dst_addr = 8'd130;
+        transfer_count = 8'd2;
+        start = 1'b1;
+
+        @(negedge clk);
+        start = 1'b0;
+
+        // Wait until DMA enters READ state
+        wait(rd_req == 1'b1);
+
+        // Assert reset during active transfer
+        @(negedge clk);
+        reset = 1'b1;
+
+        // Allow reset to take effect at the rising edge
+        @(posedge clk);
+        #1;
+
+        if (!busy && !rd_req && !wr_req &&
+            !done && !error) begin
+
+            $display(
+                "PASS: Reset successfully aborted active DMA transfer."
+            );
+        end else begin
+
+            $display(
+                "FAIL: DMA did not stop correctly after reset."
+            );
+        end
+
+        // Deassert reset
+        @(negedge clk);
+        reset = 1'b0;
 
         $display("All requested tests completed.");
         $finish;
