@@ -1,0 +1,45 @@
+[*]
+[*] GTKWave Analyzer v3.3.126 (w)1999-2026 BSI
+[*] Tue Nov  3 13:10:49 2026
+[*]
+[dumpfile] "/home/Aditi/DMA_Project/sim/dma_controller.vcd"
+[dumpfile_mtime] "Mon Nov  2 09:42:36 2026"
+[dumpfile_size] 7641
+[savefile] "/home/Aditi/DMA_Project/sim/dma_back_to_back.gtkw"
+[timestart] 0
+[size] 1920 1033
+[pos] -27 -24
+*-16.500000 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1
+[sst_width] 297
+[signals_width] 134
+[sst_expanded] 1
+[sst_vpaned_height] 308
+@28
+dma_controller_tb.busy
+dma_controller_tb.clk
+dma_controller_tb.error
+@22
+dma_controller_tb.rd_addr[7:0]
+@28
+dma_controller_tb.rd_ready
+dma_controller_tb.reset
+dma_controller_tb.start
+dma_controller_tb.busy
+dma_controller_tb.clk
+dma_controller_tb.done
+dma_controller_tb.error
+@22
+dma_controller_tb.rd_addr[7:0]
+@28
+dma_controller_tb.rd_ready
+dma_controller_tb.rd_req
+dma_controller_tb.reset
+dma_controller_tb.start
+@22
+dma_controller_tb.wr_addr[7:0]
+dma_controller_tb.wr_data[31:0]
+@28
+dma_controller_tb.wr_ready
+dma_controller_tb.wr_req
+[pattern_trace] 1
+[pattern_trace] 0

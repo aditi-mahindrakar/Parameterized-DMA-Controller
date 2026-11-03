@@ -1,5 +1,6 @@
 
 
+
 `timescale 1ns/1ps
 
 module dma_controller_tb;
@@ -159,7 +160,6 @@ module dma_controller_tb;
 
     // --------------------------------------------------
     // 9. Write-side protocol checker
-    // Address and data must remain stable during stalls.
     // --------------------------------------------------
     always @(posedge clk) begin
         if (reset) begin
@@ -189,7 +189,6 @@ module dma_controller_tb;
 
     // --------------------------------------------------
     // 10. Read-side protocol checker
-    // Request and address must remain stable during stalls.
     // --------------------------------------------------
     always @(posedge clk) begin
         if (reset) begin
@@ -344,7 +343,83 @@ module dma_controller_tb;
         end
 
         // ==============================================
-        // TEST 4: Reset during active DMA transfer
+        // TEST 4: Back-to-back DMA transfers
+        // ==============================================
+
+        // Initialize source data
+        memory[40] = 32'h1111_AAAA;
+        memory[41] = 32'h2222_BBBB;
+
+        memory[50] = 32'h3333_CCCC;
+        memory[51] = 32'h4444_DDDD;
+
+        // First transfer: 40 -> 140
+        @(negedge clk);
+        src_addr = 8'd40;
+        dst_addr = 8'd140;
+        transfer_count = 8'd2;
+        start = 1'b1;
+
+        @(negedge clk);
+        start = 1'b0;
+
+        wait(done == 1'b1);
+        #1;
+
+        if (transfers == 6 &&
+            memory[140] == 32'h1111_AAAA &&
+            memory[141] == 32'h2222_BBBB) begin
+
+            $display(
+                "PASS: First back-to-back DMA transfer verified."
+            );
+        end else begin
+
+            $display(
+                "FAIL: First back-to-back DMA transfer failed."
+            );
+
+            $display(
+                "Transfers=%0d, M140=%h, M141=%h",
+                transfers, memory[140], memory[141]
+            );
+        end
+
+        // Second transfer: 50 -> 150
+        // No reset between transfers
+        @(negedge clk);
+        src_addr = 8'd50;
+        dst_addr = 8'd150;
+        transfer_count = 8'd2;
+        start = 1'b1;
+
+        @(negedge clk);
+        start = 1'b0;
+
+        wait(done == 1'b1);
+        #1;
+
+        if (transfers == 8 &&
+            memory[150] == 32'h3333_CCCC &&
+            memory[151] == 32'h4444_DDDD) begin
+
+            $display(
+                "PASS: Second back-to-back DMA transfer verified."
+            );
+        end else begin
+
+            $display(
+                "FAIL: Second back-to-back DMA transfer failed."
+            );
+
+            $display(
+                "Transfers=%0d, M150=%h, M151=%h",
+                transfers, memory[150], memory[151]
+            );
+        end
+
+        // ==============================================
+        // TEST 5: Reset during active DMA transfer
         // ==============================================
         @(negedge clk);
         src_addr = 8'd30;
