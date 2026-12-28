@@ -171,10 +171,7 @@ module dma_controller_tb;
                     wr_addr !== stalled_addr ||
                     wr_data !== stalled_data) begin
 
-                    $display(
-                        "FAIL: Write request/address/data changed during stall."
-                    );
-                    $finish;
+                    $fatal(1, "FAIL: Write request/address/data changed during stall.");
                 end
             end
 
@@ -199,10 +196,7 @@ module dma_controller_tb;
                 if (!rd_req ||
                     rd_addr !== stalled_read_addr) begin
 
-                    $display(
-                        "FAIL: Read request/address changed during stall."
-                    );
-                    $finish;
+                    $fatal(1, "FAIL: Read request/address changed during stall.");
                 end
             end
 
@@ -274,13 +268,11 @@ module dma_controller_tb;
         end else begin
 
             $display(
-                "FAIL: Three-word DMA transfer failed."
-            );
-
-            $display(
                 "Transfers=%0d, M100=%h, M101=%h, M102=%h",
                 transfers, memory[100], memory[101], memory[102]
             );
+
+            $fatal(1, "FAIL: Three-word DMA transfer failed.");
         end
 
         // ==============================================
@@ -301,9 +293,7 @@ module dma_controller_tb;
                 "PASS: Zero transfer count rejected."
             );
         end else begin
-            $display(
-                "FAIL: Unexpected write during zero-count test."
-            );
+            $fatal(1, "FAIL: Unexpected write during zero-count test.");
         end
 
         // ==============================================
@@ -333,13 +323,11 @@ module dma_controller_tb;
         end else begin
 
             $display(
-                "FAIL: Single-word DMA transfer failed."
-            );
-
-            $display(
                 "Transfers=%0d, memory[120]=%h",
                 transfers, memory[120]
             );
+
+            $fatal(1, "FAIL: Single-word DMA transfer failed.");
         end
 
         // ==============================================
@@ -376,13 +364,11 @@ module dma_controller_tb;
         end else begin
 
             $display(
-                "FAIL: First back-to-back DMA transfer failed."
-            );
-
-            $display(
                 "Transfers=%0d, M140=%h, M141=%h",
                 transfers, memory[140], memory[141]
             );
+
+            $fatal(1, "FAIL: First back-to-back DMA transfer failed.");
         end
 
         // Second transfer: 50 -> 150
@@ -409,13 +395,11 @@ module dma_controller_tb;
         end else begin
 
             $display(
-                "FAIL: Second back-to-back DMA transfer failed."
-            );
-
-            $display(
                 "Transfers=%0d, M150=%h, M151=%h",
                 transfers, memory[150], memory[151]
             );
+
+            $fatal(1, "FAIL: Second back-to-back DMA transfer failed.");
         end
 
         // ==============================================
@@ -446,9 +430,7 @@ module dma_controller_tb;
             );
         end else begin
 
-            $display(
-                "FAIL: DMA did not stop correctly after reset."
-            );
+            $fatal(1, "FAIL: DMA did not stop correctly after reset.");
         end
 
         @(negedge clk);
@@ -463,8 +445,7 @@ module dma_controller_tb;
     // --------------------------------------------------
     initial begin
         #2000;
-        $display("FAIL: Simulation timeout.");
-        $finish;
+        $fatal(1, "FAIL: Simulation timeout.");
     end
 
 endmodule
