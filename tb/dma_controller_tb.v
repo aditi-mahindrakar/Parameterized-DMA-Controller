@@ -436,6 +436,69 @@ module dma_controller_tb;
         @(negedge clk);
         reset = 1'b0;
 
+
+        // ==============================================
+        // TEST 6: Start assertion while DMA is busy
+        // ==============================================
+
+        // Initialize source memory
+        memory[60] = 32'hAAAA_0001;
+        memory[61] = 32'hBBBB_0002;
+        memory[62] = 32'hCCCC_0003;
+
+        // Initialize alternate source and destination
+        memory[70] = 32'hDEAD_BEEF;
+        memory[170] = 32'h0000_0000;
+
+        // Start the original three-word transfer
+        @(negedge clk);
+        src_addr = 8'd60;
+        dst_addr = 8'd160;
+        transfer_count = 8'd3;
+        start = 1'b1;
+
+        @(negedge clk);
+        start = 1'b0;
+
+        // Ensure DMA is actively transferring
+        wait(busy == 1'b1);
+
+        // Attempt another transfer while DMA is busy
+        @(negedge clk);
+        src_addr = 8'd70;
+        dst_addr = 8'd170;
+        transfer_count = 8'd1;
+        start = 1'b1;
+
+        @(negedge clk);
+        start = 1'b0;
+
+        // Wait for original transfer completion
+        wait(done == 1'b1);
+        #1;
+
+        // Allow time to detect an unexpected second transfer
+        repeat (20) @(negedge clk);
+
+        // Verify original transfer was not corrupted
+        if (transfers !== 3 ||
+            memory[160] !== 32'hAAAA_0001 ||
+            memory[161] !== 32'hBBBB_0002 ||
+            memory[162] !== 32'hCCCC_0003 ||
+            memory[170] !== 32'h0000_0000 ||
+            busy !== 1'b0) begin
+
+            $fatal(1,
+                "FAIL: Start while busy corrupted DMA transfer.");
+
+        end else begin
+
+            $display(
+                "PASS: Start assertion while busy correctly ignored."
+            );
+
+        end
+
         $display("All requested tests completed.");
         $finish;
     end
