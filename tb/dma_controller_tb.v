@@ -499,6 +499,104 @@ module dma_controller_tb;
 
         end
 
+        // ==============================================
+        // TEST 7: Reset during WRITE state
+        // ==============================================
+
+        // Initialize source and destination memory
+        memory[80] = 32'hABCD_1234;
+        memory[180] = 32'h0000_0000;
+
+        // Initiate a single-word transfer
+        @(negedge clk);
+        src_addr = 8'd80;
+        dst_addr = 8'd180;
+        transfer_count = 8'd1;
+        start = 1'b1;
+
+        @(negedge clk);
+        start = 1'b0;
+
+        // Wait until DMA enters WRITE state
+        wait(wr_req == 1'b1);
+
+        // Assert reset before the write handshake
+        @(negedge clk);
+        reset = 1'b1;
+
+        // Allow synchronous reset to take effect
+        @(posedge clk);
+        #1;
+
+        // Verify reset status and destination memory
+        if (busy !== 1'b0 ||
+            rd_req !== 1'b0 ||
+            wr_req !== 1'b0 ||
+            done !== 1'b0 ||
+            error !== 1'b0 ||
+            transfers !== 0 ||
+            memory[180] !== 32'h0000_0000) begin
+
+            $fatal(1,
+                "FAIL: Reset during WRITE state failed.");
+
+        end else begin
+
+            $display(
+                "PASS: Reset during WRITE state verified."
+            );
+
+        end
+
+        // Release reset away from memory model clock edge
+        @(negedge clk);
+        #1;
+        reset = 1'b0;
+
+        // ==============================================
+        // TEST 8: Successful transfer after reset
+        // ==============================================
+
+        // Initialize new source and destination memory
+        memory[90] = 32'h1234_ABCD;
+        memory[91] = 32'h5678_EF01;
+
+        memory[190] = 32'h0000_0000;
+        memory[191] = 32'h0000_0000;
+
+        // Initiate a new two-word transfer
+        @(negedge clk);
+        src_addr = 8'd90;
+        dst_addr = 8'd190;
+        transfer_count = 8'd2;
+        start = 1'b1;
+
+        @(negedge clk);
+        start = 1'b0;
+
+        // Wait for successful completion
+        wait(done == 1'b1);
+        #1;
+
+        // Verify recovery after reset
+        if (transfers !== 2 ||
+            memory[190] !== 32'h1234_ABCD ||
+            memory[191] !== 32'h5678_EF01 ||
+            memory[180] !== 32'h0000_0000 ||
+            busy !== 1'b0 ||
+            error !== 1'b0) begin
+
+            $fatal(1,
+                "FAIL: DMA recovery after reset failed.");
+
+        end else begin
+
+            $display(
+                "PASS: Successful DMA transfer after reset."
+            );
+
+        end
+
         $display("All requested tests completed.");
         $finish;
     end
@@ -507,7 +605,7 @@ module dma_controller_tb;
     // 12. Independent simulation timeout
     // --------------------------------------------------
     initial begin
-        #2000;
+        #10000;
         $fatal(1, "FAIL: Simulation timeout.");
     end
 
