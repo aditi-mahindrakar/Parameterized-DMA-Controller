@@ -597,6 +597,106 @@ module dma_controller_tb;
 
         end
 
+        // ==============================================
+        // TEST 9: Source address wraparound
+        // ==============================================
+
+        // Initialize source data across address boundary
+        memory[254] = 32'hAAAA_1111;
+        memory[255] = 32'hBBBB_2222;
+        memory[0]   = 32'hCCCC_3333;
+        memory[1]   = 32'hDDDD_4444;
+
+        // Initialize destination memory
+        memory[200] = 32'd0;
+        memory[201] = 32'd0;
+        memory[202] = 32'd0;
+        memory[203] = 32'd0;
+
+        // Start a four-word transfer across source boundary
+        @(negedge clk);
+        src_addr = 8'd254;
+        dst_addr = 8'd200;
+        transfer_count = 8'd4;
+        start = 1'b1;
+
+        @(negedge clk);
+        start = 1'b0;
+
+        // Wait for transfer completion
+        wait(done == 1'b1);
+        #1;
+
+        // Verify source address wraparound and data integrity
+        if (transfers !== 6 ||
+            memory[200] !== 32'hAAAA_1111 ||
+            memory[201] !== 32'hBBBB_2222 ||
+            memory[202] !== 32'hCCCC_3333 ||
+            memory[203] !== 32'hDDDD_4444 ||
+            busy !== 1'b0 ||
+            error !== 1'b0) begin
+
+            $fatal(1,
+                "FAIL: Source address wraparound failed.");
+
+        end else begin
+
+            $display(
+                "PASS: Source address wraparound verified."
+            );
+
+        end
+
+        // ==============================================
+        // TEST 10: Destination address wraparound
+        // ==============================================
+
+        // Initialize source memory
+        memory[210] = 32'h1111_AAAA;
+        memory[211] = 32'h2222_BBBB;
+        memory[212] = 32'h3333_CCCC;
+        memory[213] = 32'h4444_DDDD;
+
+        // Initialize destination memory across boundary
+        memory[254] = 32'd0;
+        memory[255] = 32'd0;
+        memory[0]   = 32'd0;
+        memory[1]   = 32'd0;
+
+        // Start transfer across destination boundary
+        @(negedge clk);
+        src_addr = 8'd210;
+        dst_addr = 8'd254;
+        transfer_count = 8'd4;
+        start = 1'b1;
+
+        @(negedge clk);
+        start = 1'b0;
+
+        // Wait for transfer completion
+        wait(done == 1'b1);
+        #1;
+
+        // Verify destination address wraparound
+        if (transfers !== 10 ||
+            memory[254] !== 32'h1111_AAAA ||
+            memory[255] !== 32'h2222_BBBB ||
+            memory[0]   !== 32'h3333_CCCC ||
+            memory[1]   !== 32'h4444_DDDD ||
+            busy !== 1'b0 ||
+            error !== 1'b0) begin
+
+            $fatal(1,
+                "FAIL: Destination address wraparound failed.");
+
+        end else begin
+
+            $display(
+                "PASS: Destination address wraparound verified."
+            );
+
+        end
+
         $display("All requested tests completed.");
         $finish;
     end
