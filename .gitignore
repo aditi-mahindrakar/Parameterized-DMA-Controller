@@ -2,3 +2,4 @@
 sim/dma_sim
 sim/*.vcd
 sim/dma_param_sim
+sim/*.log
