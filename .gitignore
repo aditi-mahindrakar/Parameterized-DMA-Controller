@@ -3,3 +3,14 @@ sim/dma_sim
 sim/*.vcd
 sim/dma_param_sim
 sim/*.log
+
+# Synthesis outputs
+sim/*_netlist.v
+
+# Generated schematics
+sim/*.dot
+sim/*.svg
+sim/*.svg.new
+
+# Verilator generated files
+obj_dir/
