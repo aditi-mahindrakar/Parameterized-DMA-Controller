@@ -408,3 +408,35 @@ LinkedIn:
 
 The project is intended as a personal VLSI
 engineering portfolio and capstone project.
+
+
+
+---
+
+## Simulation Waveforms and RTL Schematic
+
+### 32-bit DMA — Three-Word Transfer
+
+The waveform demonstrates memory-to-memory data transfer,
+read/write handshakes, FSM transitions, address increments,
+transfer count decrement and completion signaling.
+
+![32-bit DMA Simulation](docs/assets/dma_three_word_transfer.png)
+
+### 64-bit Parameterized DMA
+
+The extended configuration demonstrates 16-bit addressing,
+64-bit data transfer and a 16-bit transfer counter using
+the same parameterized RTL architecture.
+
+![64-bit DMA Simulation](docs/assets/dma_64bit_transfer.png)
+
+### RTL Hardware Schematic
+
+The following schematic was generated using Yosys and Graphviz.
+It represents the optimized RTL structure, including registers,
+multiplexers, arithmetic units and control logic.
+
+![DMA RTL Schematic](docs/assets/dma_rtl_schematic.svg)
+
+*Generated using actual RTL source code and simulation results.*
